@@ -1343,18 +1343,22 @@ function escapeHtml(value) {
    СЛЕДИМ ЗА AUTH
 ========================= */
 
-supabaseClient.auth.onAuthStateChange(
-  (_event, session) => {
-
-    if (session && session.user?.email?.toLowerCase() === "timassites@gmail.com") {
-      showAdmin();
-      loadBookings();
-    } else {
-      showLogin();
-    }
-
+supabaseClient.auth.onAuthStateChange((_event, session) => {
+  if (!session) {
+    showLogin();
+    return;
   }
-);
+  // Run after the auth callback so the Supabase auth lock is not held.
+  setTimeout(async () => {
+    const { data, error } = await supabaseClient.rpc("stars_is_admin");
+    if (error || data !== true) {
+      showLogin();
+      return;
+    }
+    showAdmin();
+    loadBookings();
+  }, 0);
+});
 
 
 /* =========================
