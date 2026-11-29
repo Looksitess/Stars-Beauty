@@ -852,193 +852,105 @@ async function toggleMaster(id, active) {
 ========================= */
 
 async function loadSchedule() {
+  const oldSchedule = document.getElementById("adminSchedule");
+  if (oldSchedule) oldSchedule.remove();
 
-  const oldSchedule =
-    document.getElementById("adminSchedule");
-
-  if (oldSchedule) {
-    oldSchedule.remove();
-  }
-
-  const box =
-    document.getElementById("bookings");
-
+  const box = document.getElementById("bookings");
   if (!box) return;
 
-  const { data: schedule, error: scheduleError } =
-    await supabaseClient
-      .from("work_schedule")
-      .select("*")
-      .order("weekday", { ascending: true });
+  const [scheduleResult, bookingsResult] = await Promise.all([
+    supabaseClient.from("work_schedule").select("*").order("weekday", { ascending: true }),
+    supabaseClient.from("bookings").select("booking_date, booking_time, status").in("status", ["new", "confirmed"])
+  ]);
 
-  if (scheduleError) {
-    console.error("Ошибка расписания:", scheduleError);
+  if (scheduleResult.error || bookingsResult.error) {
+    console.error("Помилка завантаження розкладу:", scheduleResult.error || bookingsResult.error);
     return;
   }
 
-  const { data: bookings, error: bookingsError } =
-    await supabaseClient
-      .from("bookings")
-      .select("booking_date, booking_time, status")
-      .in("status", ["new", "confirmed"]);
-
-  if (bookingsError) {
-    console.error("Ошибка записей:", bookingsError);
-    return;
-  }
-
-  const scheduleBox = document.createElement("div");
-
+  const schedule = scheduleResult.data || [];
+  const bookings = bookingsResult.data || [];
+  const days = ["Неділя", "Понеділок", "Вівторок", "Середа", "Четвер", "П’ятниця", "Субота"];
+  const scheduleBox = document.createElement("section");
   scheduleBox.id = "adminSchedule";
+  scheduleBox.style.cssText = "margin-top:24px;padding:20px;border-radius:16px;background:#fff;box-shadow:0 4px 18px rgba(0,0,0,.08)";
+  let editor = '<h2 style="margin:0 0 8px;font-size:22px">Робочий графік салону</h2>' +
+    '<p style="color:#766b52;margin:0 0 16px">Зміни впливають на нові заявки. Перед редагуванням узгодьте години роботи із салоном.</p>' +
+    '<div style="display:grid;gap:10px">';
+  schedule.forEach(item => {
+    const weekday = Number(item.weekday);
+    const startTime = String(item.start_time || "09:00").slice(0, 5);
+    const endTime = String(item.end_time || "20:00").slice(0, 5);
+    const off = item.is_day_off === true;
+    editor += '<div style="display:grid;grid-template-columns:minmax(120px,1fr) minmax(100px,.7fr) minmax(100px,.7fr) auto auto;gap:9px;align-items:center;padding:12px;border:1px solid #eadfca;border-radius:12px">' +
+      '<strong>' + days[weekday] + '</strong>' +
+      '<label style="font-size:12px;color:#766b52">Від <input id="schedule-start-' + weekday + '" type="time" step="3600" value="' + escapeHtml(startTime) + '" ' + (off ? "disabled" : "") + ' style="display:block;width:100%;padding:8px;border:1px solid #ddd;border-radius:8px"></label>' +
+      '<label style="font-size:12px;color:#766b52">До <input id="schedule-end-' + weekday + '" type="time" step="3600" value="' + escapeHtml(endTime) + '" ' + (off ? "disabled" : "") + ' style="display:block;width:100%;padding:8px;border:1px solid #ddd;border-radius:8px"></label>' +
+      '<label style="display:flex;gap:6px;align-items:center;font-size:13px"><input id="schedule-off-' + weekday + '" type="checkbox" ' + (off ? "checked" : "") + ' onchange="toggleScheduleInputs(' + weekday + ')" style="width:auto;margin:0"> Вихідний</label>' +
+      '<button type="button" onclick="saveWorkSchedule(' + weekday + ')" style="background:#a87925;color:white;white-space:nowrap">Зберегти</button>' +
+      '</div>';
+  });
+  editor += '</div><div id="schedule-status" role="status" style="margin-top:12px;color:#28643b;font-weight:700"></div>' +
+    '<h3 style="margin:24px 0 12px">Зайняті години на найближчі 7 днів</h3>';
+  scheduleBox.innerHTML = editor;
 
-  scheduleBox.style.cssText = `
-    margin-top: 24px;
-    padding: 20px;
-    border-radius: 16px;
-    background: #ffffff;
-    box-shadow: 0 4px 18px rgba(0,0,0,.08);
-  `;
-
-  scheduleBox.innerHTML = `
-    <h2 style="
-      margin: 0 0 18px;
-      font-size: 22px;
-    ">
-      Розклад
-    </h2>
-  `;
-
-  const days = [
-    "Неділя",
-    "Понеділок",
-    "Вівторок",
-    "Середа",
-    "Четвер",
-    "П’ятниця",
-    "Субота"
-  ];
-
-  const today = new Date();
-
-  for (let i = 0; i < 7; i++) {
-
-    const date = new Date(today);
-
-    date.setDate(today.getDate() + i);
-
-    const weekday = date.getDay();
-
-    const dateString =
-      date.toISOString().split("T")[0];
-
-    const daySchedule =
-      schedule.find(
-        item => Number(item.weekday) === weekday
-      );
-
+  const todayParts = kyivToday().split("-").map(Number);
+  const baseDate = new Date(Date.UTC(todayParts[0], todayParts[1] - 1, todayParts[2], 12));
+  for (let offset = 0; offset < 7; offset++) {
+    const date = new Date(baseDate);
+    date.setUTCDate(baseDate.getUTCDate() + offset);
+    const dateString = date.toISOString().slice(0, 10);
+    const weekday = new Date(dateString + "T12:00:00Z").getUTCDay();
+    const daySchedule = schedule.find(item => Number(item.weekday) === weekday);
+    const dateText = new Intl.DateTimeFormat("uk-UA", { timeZone: "Europe/Kyiv", day: "2-digit", month: "2-digit" }).format(new Date(dateString + "T12:00:00Z"));
     const dayBox = document.createElement("div");
-
-    dayBox.style.cssText = `
-      margin-bottom: 18px;
-      padding: 14px;
-      border: 1px solid #e5e5e5;
-      border-radius: 12px;
-    `;
-
-    const dateText =
-      date.toLocaleDateString("uk-UA", {
-        day: "2-digit",
-        month: "2-digit"
-      });
-
-    dayBox.innerHTML = `
-      <div style="
-        font-weight: 700;
-        font-size: 17px;
-        margin-bottom: 10px;
-      ">
-        ${days[weekday]} — ${dateText}
-      </div>
-    `;
-
+    dayBox.style.cssText = "margin-top:10px;padding:14px;border:1px solid #e5e5e5;border-radius:12px";
+    dayBox.innerHTML = '<strong>' + days[weekday] + ' — ' + dateText + '</strong>';
     if (!daySchedule || daySchedule.is_day_off) {
-
-      dayBox.innerHTML += `
-        <div style="
-          padding: 10px;
-          border-radius: 8px;
-          background: #f3f3f3;
-          color: #777;
-        ">
-          Вихідний
-        </div>
-      `;
-
-      scheduleBox.appendChild(dayBox);
-      continue;
+      dayBox.innerHTML += '<div style="padding:10px;margin-top:8px;border-radius:8px;background:#f3f3f3;color:#777">Вихідний</div>';
+    } else {
+      const startHour = Number(String(daySchedule.start_time).slice(0, 2));
+      const endHour = Number(String(daySchedule.end_time).slice(0, 2));
+      for (let hour = startHour; hour < endHour; hour++) {
+        const time = String(hour).padStart(2, "0") + ":00";
+        const busy = bookings.some(item => item.booking_date === dateString && String(item.booking_time || "").slice(0, 5) === time);
+        const slot = document.createElement("div");
+        slot.style.cssText = "display:flex;justify-content:space-between;align-items:center;padding:8px 10px;margin-top:6px;border-radius:8px;background:" + (busy ? "#ffe1e1" : "#f8f8f8") + ";border:1px solid " + (busy ? "#e53935" : "#ddd");
+        slot.innerHTML = "<strong>" + time + "</strong><span style='font-weight:700;color:" + (busy ? "#c62828" : "#555") + "'>" + (busy ? "Зайнято" : "Вільно") + "</span>";
+        dayBox.appendChild(slot);
+      }
     }
-
-    const startHour =
-      Number(daySchedule.start_time.slice(0, 2));
-
-    const endHour =
-      Number(daySchedule.end_time.slice(0, 2));
-
-    for (
-      let hour = startHour;
-      hour < endHour;
-      hour++
-    ) {
-
-      const time =
-        String(hour).padStart(2, "0") + ":00";
-
-      const booking =
-        bookings.find(item => {
-
-          const bookingTime =
-            String(item.booking_time || "")
-              .slice(0, 5);
-
-          return (
-            item.booking_date === dateString &&
-            bookingTime === time
-          );
-        });
-
-      const slot = document.createElement("div");
-
-      const busy = Boolean(booking);
-
-      slot.style.cssText = `
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        padding: 10px 12px;
-        margin-top: 7px;
-        border-radius: 8px;
-        background: ${busy ? "#ffe1e1" : "#ffffff"};
-        border: 1px solid ${busy ? "#e53935" : "#dddddd"};
-        color: ${busy ? "#c62828" : "#333333"};
-      `;
-
-      slot.innerHTML = `
-        <strong>${time}</strong>
-        <span style="
-          font-weight: 700;
-          color: ${busy ? "#d32f2f" : "#555"};
-        ">
-          ${busy ? "Зайнято" : "Не зайнято"}
-        </span>
-      `;
-
-      dayBox.appendChild(slot);
-    }
-
     scheduleBox.appendChild(dayBox);
   }
-
   box.parentElement.appendChild(scheduleBox);
+}
+
+function toggleScheduleInputs(weekday) {
+  const off = document.getElementById("schedule-off-" + weekday).checked;
+  document.getElementById("schedule-start-" + weekday).disabled = off;
+  document.getElementById("schedule-end-" + weekday).disabled = off;
+}
+
+async function saveWorkSchedule(weekday) {
+  const is_day_off = document.getElementById("schedule-off-" + weekday).checked;
+  const start_time = document.getElementById("schedule-start-" + weekday).value;
+  const end_time = document.getElementById("schedule-end-" + weekday).value;
+  if (!is_day_off && (!start_time || !end_time || start_time >= end_time)) {
+    alert("Час завершення має бути пізніше часу початку.");
+    return;
+  }
+  const { data, error } = await supabaseClient.from("work_schedule")
+    .update({ start_time: start_time || "09:00", end_time: end_time || "20:00", is_day_off })
+    .eq("weekday", weekday)
+    .select("weekday")
+    .maybeSingle();
+  if (error || !data) {
+    alert("Не вдалося зберегти графік: " + (error?.message || "день не знайдено"));
+    return;
+  }
+  await loadSchedule();
+  const status = document.getElementById("schedule-status");
+  if (status) status.textContent = "Графік на " + ["неділю", "понеділок", "вівторок", "середу", "четвер", "п’ятницю", "суботу"][weekday] + " збережено.";
 }
 
 /* =========================
