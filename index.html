@@ -49,7 +49,7 @@ footer{padding:28px 0 20px;text-align:center;color:#84785f;border-top:1px solid 
 <script>
 const SB_URL="https://evtamvfgftwymlttzvxh.supabase.co";
 const SB_KEY="sb_publishable__ERwIrzKtseUBZ60gRHefg_lh4E68K6";
-const db=window.supabase.createClient(SB_URL,SB_KEY);db.auth.getSession().then(({data})=>{if(data.session?.user?.email?.toLowerCase()==="timassites@gmail.com")$("reviewModerationShortcut").hidden=false;});
+const db=window.supabase.createClient(SB_URL,SB_KEY);db.auth.getSession().then(async({data})=>{if(!data.session)return;const a=await db.rpc("stars_is_admin");if(!a.error&&a.data===true)$("reviewModerationShortcut").hidden=false;});
 const $=id=>document.getElementById(id);
 const esc=v=>String(v??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#039;");
 const kyivToday=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Kyiv",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
