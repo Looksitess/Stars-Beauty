@@ -860,7 +860,7 @@ async function loadSchedule() {
 
   const [scheduleResult, bookingsResult] = await Promise.all([
     supabaseClient.from("work_schedule").select("*").order("weekday", { ascending: true }),
-    supabaseClient.from("bookings").select("booking_date, booking_time, status").in("status", ["new", "confirmed"])
+    supabaseClient.from("bookings").select("booking_date, booking_time, duration_minutes, master_id, status").in("status", ["new", "confirmed"])
   ]);
 
   if (scheduleResult.error || bookingsResult.error) {
@@ -913,7 +913,15 @@ async function loadSchedule() {
       const endHour = Number(String(daySchedule.end_time).slice(0, 2));
       for (let hour = startHour; hour < endHour; hour++) {
         const time = String(hour).padStart(2, "0") + ":00";
-        const busy = bookings.some(item => item.booking_date === dateString && String(item.booking_time || "").slice(0, 5) === time);
+        const slotStart = hour * 60;
+        const slotEnd = slotStart + 60;
+        const busy = bookings.some(item => {
+          if (item.booking_date !== dateString) return false;
+          const parts = String(item.booking_time || "00:00").slice(0, 5).split(":").map(Number);
+          const bookingStart = parts[0] * 60 + parts[1];
+          const bookingEnd = bookingStart + Number(item.duration_minutes || 60);
+          return bookingStart < slotEnd && bookingEnd > slotStart;
+        });
         const slot = document.createElement("div");
         slot.style.cssText = "display:flex;justify-content:space-between;align-items:center;padding:8px 10px;margin-top:6px;border-radius:8px;background:" + (busy ? "#ffe1e1" : "#f8f8f8") + ";border:1px solid " + (busy ? "#e53935" : "#ddd");
         slot.innerHTML = "<strong>" + time + "</strong><span style='font-weight:700;color:" + (busy ? "#c62828" : "#555") + "'>" + (busy ? "Зайнято" : "Вільно") + "</span>";
