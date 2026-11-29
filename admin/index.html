@@ -726,7 +726,7 @@ async function loadMasters() {
       <div class="master-actions">
         <button onclick="saveMaster('${master.id}')">Зберегти</button>
         <button class="secondary" onclick="toggleMaster('${master.id}', ${!master.active})">${master.active ? 'Вимкнути' : 'Увімкнути'}</button>
-        ${adminEmail ? '<button class="secondary" onclick="revokeMasterAdmin(\'' + master.id + '\')">Зняти права</button>' : ''}
+        ${adminEmail ? `<button class="secondary" onclick="revokeMasterAdmin('${master.id}')">Зняти права</button>` : ''}
       </div>
     </article>`;
   }).join("");
