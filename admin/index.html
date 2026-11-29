@@ -697,18 +697,21 @@ function showSection(section) {
 async function loadMasters() {
   const list = document.getElementById("mastersList");
   list.innerHTML = '<div class="loading">Завантаження майстрів...</div>';
-  const [mastersResult, adminsResult] = await Promise.all([
+  const [mastersResult, adminsResult, primaryResult] = await Promise.all([
     supabaseClient.from("masters").select("*").order("created_at", { ascending: false }),
-    supabaseClient.rpc("stars_list_master_admins")
+    supabaseClient.rpc("stars_list_master_admins"),
+    supabaseClient.rpc("stars_is_primary_admin")
   ]);
   if (mastersResult.error) {
     list.innerHTML = '<div class="empty">Не вдалося завантажити майстрів: ' + escapeHtml(mastersResult.error.message) + '</div>';
     return;
   }
-  if (adminsResult.error) {
-    list.innerHTML = '<div class="empty">Не вдалося перевірити ролі майстрів: ' + escapeHtml(adminsResult.error.message) + '</div>';
+  if (adminsResult.error || primaryResult.error) {
+    const roleError = adminsResult.error || primaryResult.error;
+    list.innerHTML = '<div class="empty">Не вдалося перевірити ролі майстрів: ' + escapeHtml(roleError.message) + '</div>';
     return;
   }
+  const isPrimaryAdmin = primaryResult.data === true;
   const adminEmails = new Map((adminsResult.data || []).map(x => [x.master_id, x.email]));
   if (!mastersResult.data.length) {
     list.innerHTML = '<div class="empty">Майстрів ще не додано. Заповніть форму вище.</div>';
@@ -727,6 +730,7 @@ async function loadMasters() {
         <button onclick="saveMaster('${master.id}')">Зберегти</button>
         <button class="secondary" onclick="toggleMaster('${master.id}', ${!master.active})">${master.active ? 'Вимкнути' : 'Увімкнути'}</button>
         ${adminEmail ? `<button class="secondary" onclick="revokeMasterAdmin('${master.id}')">Зняти права</button>` : ''}
+        ${adminEmail && isPrimaryAdmin ? `<button class="secondary" onclick="transferPrimaryAdmin('${master.id}')">Передати головні права</button>` : ''}
       </div>
     </article>`;
   }).join("");
@@ -785,6 +789,18 @@ async function revokeMasterAdmin(masterId) {
     return;
   }
   await loadMasters();
+}
+
+async function transferPrimaryAdmin(masterId) {
+  if (!confirm("Передати головні права цьому адміністратору? Після передачі ваш акаунт втратить доступ до адмін-панелі.")) return;
+  const { error } = await supabaseClient.rpc("stars_transfer_primary_admin", { p_master_id: masterId });
+  if (error) {
+    alert("Не вдалося передати права: " + error.message);
+    return;
+  }
+  alert("Головні права передано. Тепер увійдіть до адмін-панелі з акаунта нового власника.");
+  await supabaseClient.auth.signOut();
+  showLogin();
 }
 
 async function addMaster(event) {
