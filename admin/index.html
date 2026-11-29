@@ -267,6 +267,20 @@
     .master-status.off { background:#eee; color:#666; }
     .master-note { color:#766b52; font-size:14px; }
     @media(max-width:600px) { .master-form { grid-template-columns:1fr; } }
+  
+    .role-modal[hidden]{display:none}
+    .role-modal{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;padding:18px;background:rgba(31,25,14,.58)}
+    .role-modal-card{width:min(100%,480px);background:#fffdf6;border:1px solid #e6d2a0;border-radius:20px;padding:25px;box-shadow:0 20px 70px rgba(0,0,0,.25)}
+    .role-modal-card h2{margin:0 0 10px}
+    .role-modal-card p{color:#766b52;line-height:1.5}
+    .role-modal-card label{display:block;font-weight:700;margin:16px 0 7px}
+    .role-modal-card input{width:100%;margin:0 0 12px}
+    .role-modal-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+    .role-modal-actions button{flex:1;min-width:145px;background:#a87925;color:#fff}
+    .role-modal-actions .secondary{background:#eee2c2;color:#5c451b}
+    .role-modal-status{min-height:22px;color:#8a671e;font-size:14px}
+    .master-role-line{margin:10px 0;color:#6f5928;font-size:13px}
+
   </style>
 </head>
 
@@ -412,6 +426,21 @@
 </div>
 
 
+
+<div id="masterRoleModal" class="role-modal" hidden>
+  <section class="role-modal-card" role="dialog" aria-modal="true" aria-labelledby="masterRoleTitle">
+    <h2 id="masterRoleTitle">Майстра додано</h2>
+    <p id="masterRoleDescription">За замовчуванням це звичайний майстер. Можна окремо надати йому права адміністратора.</p>
+    <label for="masterAdminEmail">Email акаунта майстра</label>
+    <input id="masterAdminEmail" type="email" autocomplete="email" maxlength="254" placeholder="name@example.com">
+    <div id="masterRoleStatus" class="role-modal-status" aria-live="polite"></div>
+    <div class="role-modal-actions">
+      <button type="button" onclick="grantNewMasterAdmin()">Надати права адміністратора</button>
+      <button type="button" class="secondary" onclick="closeMasterRoleModal()">Залишити майстром</button>
+    </div>
+  </section>
+</div>
+
 <script>
 
 const SUPABASE_URL =
@@ -432,25 +461,28 @@ const supabaseClient =
    ПРОВЕРКА АВТОРИЗАЦИИ
 ========================= */
 
+async function verifyAdminAccess() {
+  const { data: sessionData, error: sessionError } = await supabaseClient.auth.getSession();
+  if (sessionError || !sessionData.session) return false;
+  const { data, error } = await supabaseClient.rpc("stars_is_admin");
+  if (error) {
+    console.error("Admin role check failed:", error);
+    return false;
+  }
+  return data === true;
+}
+
 async function checkAuth() {
-
-  const {
-    data: {
-      session
-    }
-  } =
-    await supabaseClient.auth.getSession();
-
-
-  if (session && session.user?.email?.toLowerCase() === "timassites@gmail.com") {
+  const { data: sessionData } = await supabaseClient.auth.getSession();
+  if (sessionData.session && await verifyAdminAccess()) {
     showAdmin();
     loadBookings();
   } else {
-    if (session) await supabaseClient.auth.signOut();
+    if (sessionData.session) await supabaseClient.auth.signOut();
     showLogin();
     if (new URLSearchParams(location.search).get("reason") === "wrong-account") {
       document.getElementById("loginError").textContent =
-        "Для цієї адмін-панелі увійдіть саме з Timassites@gmail.com.";
+        "Цей акаунт ще не має прав адміністратора Stars Beauty.";
     }
   }
 }
@@ -527,9 +559,9 @@ async function login() {
     return;
   }
 
-  if (data.user?.email?.toLowerCase() !== "timassites@gmail.com") {
+  if (!(await verifyAdminAccess())) {
     await supabaseClient.auth.signOut();
-    error.textContent = "Цей акаунт не має доступу. Увійдіть з Timassites@gmail.com.";
+    error.textContent = "Цей акаунт не має прав адміністратора Stars Beauty.";
     return;
   }
 
@@ -665,28 +697,94 @@ function showSection(section) {
 async function loadMasters() {
   const list = document.getElementById("mastersList");
   list.innerHTML = '<div class="loading">Завантаження майстрів...</div>';
-  const { data, error } = await supabaseClient
-    .from("masters").select("*").order("created_at", { ascending: false });
-  if (error) {
-    list.innerHTML = '<div class="empty">Не вдалося завантажити майстрів: ' + escapeHtml(error.message) + '</div>';
+  const [mastersResult, adminsResult] = await Promise.all([
+    supabaseClient.from("masters").select("*").order("created_at", { ascending: false }),
+    supabaseClient.rpc("stars_list_master_admins")
+  ]);
+  if (mastersResult.error) {
+    list.innerHTML = '<div class="empty">Не вдалося завантажити майстрів: ' + escapeHtml(mastersResult.error.message) + '</div>';
     return;
   }
-  if (!data.length) {
+  if (adminsResult.error) {
+    list.innerHTML = '<div class="empty">Не вдалося перевірити ролі майстрів: ' + escapeHtml(adminsResult.error.message) + '</div>';
+    return;
+  }
+  const adminEmails = new Map((adminsResult.data || []).map(x => [x.master_id, x.email]));
+  if (!mastersResult.data.length) {
     list.innerHTML = '<div class="empty">Майстрів ще не додано. Заповніть форму вище.</div>';
     return;
   }
-  list.innerHTML = data.map(master => `
+  list.innerHTML = mastersResult.data.map(master => {
+    const adminEmail = adminEmails.get(master.id);
+    return `
     <article class="master-card">
       <span class="master-status ${master.active ? '' : 'off'}">${master.active ? 'Активний' : 'Вимкнений'}</span>
+      <div class="master-role-line">${adminEmail ? 'Адміністратор: ' + escapeHtml(adminEmail) : 'Роль: звичайний майстер'}</div>
       <input id="master-name-${master.id}" value="${escapeHtml(master.full_name)}" aria-label="Ім’я майстра">
       <input id="master-phone-${master.id}" value="${escapeHtml(master.phone || '')}" placeholder="Телефон">
       <input id="master-avatar-${master.id}" value="${escapeHtml(master.avatar_url || '')}" placeholder="Посилання на фото">
       <div class="master-actions">
         <button onclick="saveMaster('${master.id}')">Зберегти</button>
         <button class="secondary" onclick="toggleMaster('${master.id}', ${!master.active})">${master.active ? 'Вимкнути' : 'Увімкнути'}</button>
+        ${adminEmail ? '<button class="secondary" onclick="revokeMasterAdmin(\'' + master.id + '\')">Зняти права</button>' : ''}
       </div>
-    </article>
-  `).join("");
+    </article>`;
+  }).join("");
+}
+
+let pendingMasterId = null;
+
+function openMasterRoleModal(masterId, masterName) {
+  pendingMasterId = masterId;
+  document.getElementById("masterRoleDescription").textContent =
+    "Майстер «" + masterName + "» доданий зі звичайною роллю. За бажанням введіть email його підтвердженого акаунта, щоб надати права адміністратора.";
+  document.getElementById("masterAdminEmail").value = "";
+  document.getElementById("masterRoleStatus").textContent = "";
+  document.getElementById("masterRoleModal").hidden = false;
+  document.getElementById("masterAdminEmail").focus();
+}
+
+function closeMasterRoleModal() {
+  document.getElementById("masterRoleModal").hidden = true;
+  pendingMasterId = null;
+}
+
+async function grantNewMasterAdmin() {
+  if (!pendingMasterId) return;
+  const email = document.getElementById("masterAdminEmail").value.trim().toLowerCase();
+  const status = document.getElementById("masterRoleStatus");
+  const buttons = document.querySelectorAll("#masterRoleModal button");
+  if (!email) {
+    status.textContent = "Введіть email акаунта майстра.";
+    return;
+  }
+  buttons.forEach(button => button.disabled = true);
+  status.textContent = "Перевіряємо акаунт і надаємо права…";
+  try {
+    const { error } = await supabaseClient.rpc("stars_grant_master_admin", {
+      p_master_id: pendingMasterId,
+      p_email: email
+    });
+    if (error) {
+      status.textContent = error.message;
+      return;
+    }
+    status.textContent = "Права адміністратора надано.";
+    await loadMasters();
+    setTimeout(() => closeMasterRoleModal(), 900);
+  } finally {
+    buttons.forEach(button => button.disabled = false);
+  }
+}
+
+async function revokeMasterAdmin(masterId) {
+  if (!confirm("Зняти з цього майстра права адміністратора?")) return;
+  const { error } = await supabaseClient.rpc("stars_revoke_master_admin", { p_master_id: masterId });
+  if (error) {
+    alert("Не вдалося зняти права: " + error.message);
+    return;
+  }
+  await loadMasters();
 }
 
 async function addMaster(event) {
@@ -695,13 +793,18 @@ async function addMaster(event) {
   const phone = document.getElementById("newMasterPhone").value.trim();
   const avatar_url = document.getElementById("newMasterAvatar").value.trim();
   if (!full_name) return;
-  const { error } = await supabaseClient.from("masters").insert({ full_name, phone: phone || null, avatar_url: avatar_url || null });
+  const { data, error } = await supabaseClient
+    .from("masters")
+    .insert({ full_name, phone: phone || null, avatar_url: avatar_url || null })
+    .select("id, full_name")
+    .single();
   if (error) {
     alert("Не вдалося додати майстра: " + error.message);
     return;
   }
   document.getElementById("masterForm").reset();
-  loadMasters();
+  await loadMasters();
+  openMasterRoleModal(data.id, data.full_name);
 }
 
 async function saveMaster(id) {
