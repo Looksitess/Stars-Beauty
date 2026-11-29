@@ -4,7 +4,8 @@ const db=window.supabase.createClient("https://evtamvfgftwymlttzvxh.supabase.co"
 async function auth(){
   const s=await db.auth.getSession();
   if(!s.data.session){location.href="index.html";return false;}
-  if(s.data.session.user?.email?.toLowerCase()!=="timassites@gmail.com"){
+  const a=await db.rpc("stars_is_admin");
+  if(a.error||a.data!==true){
     await db.auth.signOut();
     location.href="index.html?reason=wrong-account";
     return false;
@@ -15,7 +16,7 @@ window.showTab=id=>{["reviews","topics","posts"].forEach(x=>document.getElementB
 async function action(table,id,status){
   const r=await db.from(table).update({status}).eq("id",id).select("id").maybeSingle();
   if(r.error){alert("Не вдалося змінити статус: "+r.error.message);return;}
-  if(!r.data){alert("Запис не змінено. Перевірте, що ви увійшли з Timassites@gmail.com.");return;}
+  if(!r.data){alert("Запис не змінено. Перевірте, що ваш акаунт має права адміністратора Stars Beauty.");return;}
   await load();
 }
 async function removeRow(table,id){
