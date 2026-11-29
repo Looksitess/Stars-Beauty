@@ -729,7 +729,7 @@ async function loadMasters() {
       <div class="master-actions">
         <button onclick="saveMaster('${master.id}')">Зберегти</button>
         <button class="secondary" onclick="toggleMaster('${master.id}', ${!master.active})">${master.active ? 'Вимкнути' : 'Увімкнути'}</button>
-        ${adminEmail ? `<button class="secondary" onclick="revokeMasterAdmin('${master.id}')">Зняти права</button>` : ''}
+        ${adminEmail ? `<button class="secondary" onclick="revokeMasterAdmin('${master.id}')">Зняти права</button>` : `<button class="secondary" data-master-id="${master.id}" data-master-name="${escapeHtml(master.full_name)}" onclick="openMasterRoleModalFromButton(this)">Надати права адміністратора</button>`}
         ${adminEmail && isPrimaryAdmin ? `<button class="secondary" onclick="transferPrimaryAdmin('${master.id}')">Передати головні права</button>` : ''}
       </div>
     </article>`;
@@ -746,6 +746,10 @@ function openMasterRoleModal(masterId, masterName) {
   document.getElementById("masterRoleStatus").textContent = "";
   document.getElementById("masterRoleModal").hidden = false;
   document.getElementById("masterAdminEmail").focus();
+}
+
+function openMasterRoleModalFromButton(button) {
+  openMasterRoleModal(button.dataset.masterId, button.dataset.masterName);
 }
 
 function closeMasterRoleModal() {
