@@ -9,7 +9,6 @@
 <div id="metrics" class="metrics"><div class="metric">Завантажуємо…</div></div>
 <div class="cols"><section class="panel"><h2>Популярні послуги</h2><div id="services"></div></section><section class="panel"><h2>Записи за майстрами</h2><div id="masters"></div></section></div>
 <section class="panel"><h2>Історія клієнтів</h2><input id="search" class="search" placeholder="Пошук за ім’ям або телефоном"><div id="clients"><div class="empty">Завантажуємо історію…</div></div></section>
-<section class="panel"><h2>Про виручку</h2><p class="muted">Зараз ціни в каталозі зберігаються як текст («Уточнюйте в салоні»), тому я не показую вигадану виручку. Коли салон внесе точні ціни, можна додати точний звіт за доходами.</p></section>
 </main><script>
 const db=window.supabase.createClient("https://evtamvfgftwymlttzvxh.supabase.co","sb_publishable__ERwIrzKtseUBZ60gRHefg_lh4E68K6");
 const $=id=>document.getElementById(id);const esc=v=>String(v??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#039;");
