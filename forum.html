@@ -1,7 +1,673 @@
-<!doctype html><html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Форум — Stars Beauty</title><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><style>
-*{box-sizing:border-box}body{margin:0;background:linear-gradient(145deg,#fffdf7,#f5e3b5);font:15px Arial,sans-serif;color:#302719;line-height:1.55}.wrap{max-width:950px;margin:auto;padding:20px}.top{display:flex;justify-content:space-between;align-items:center;gap:15px;flex-wrap:wrap}.brand{font:700 26px Georgia;color:#8c6824;text-decoration:none}.btn{border:0;border-radius:10px;background:#c59b42;color:#fff;padding:11px 16px;font-weight:700;cursor:pointer;text-decoration:none}.panel,.topic{background:#fffdf7;border:1px solid #e8d8b5;border-radius:17px;padding:20px;margin:18px 0;box-shadow:0 8px 26px #70501a12}.intro{background:linear-gradient(125deg,#f3dfaa,#fff9e8)}h1{font:600 38px Georgia;margin:8px 0}h2{font:600 24px Georgia;margin:0 0 12px}.muted{color:#7b705d}input,textarea{width:100%;padding:12px;border:1px solid #e4d7bc;border-radius:10px;font:inherit;margin:6px 0 12px}textarea{min-height:100px}.topic{margin:12px 0}.topic h3{margin:0 0 6px}.reply{padding:12px;background:#faf3df;border-radius:10px;margin:8px 0}.status{color:#8a671e;font-size:13px}.empty{text-align:center;padding:25px;color:#85775c}
-</style></head><body><main class="wrap"><div class="top"><a class="brand" href="index.html">✦ Stars Beauty</a><div style="display:flex;gap:8px;flex-wrap:wrap"><a id="moderationLink" class="btn" href="admin/community.html?tab=topics" hidden>Модерація форуму</a><a class="btn" href="index.html">На головну</a></div></div><section class="panel intro"><h1>Форум Stars Beauty</h1><p>Запитуйте, діліться порадами та спілкуйтеся. Нові теми й повідомлення з’являються після перевірки адміністрацією.</p></section><section class="panel"><h2>Створити тему</h2><form id="topicForm"><input name="author_name" required minlength="2" maxlength="60" placeholder="Ваше ім’я"><input name="title" required minlength="4" maxlength="120" placeholder="Назва теми"><textarea name="body" required minlength="5" maxlength="3000" placeholder="Про що хочете поговорити?"></textarea><button class="btn">Надіслати тему</button><p id="topicStatus" class="status"></p></form></section><section class="panel"><h2>Обговорення</h2><div id="topics"><div class="empty">Завантажуємо теми…</div></div></section></main><script>
-const db=window.supabase.createClient("https://evtamvfgftwymlttzvxh.supabase.co","sb_publishable__ERwIrzKtseUBZ60gRHefg_lh4E68K6");db.auth.getSession().then(async({data})=>{if(!data.session)return;const a=await db.rpc("stars_is_admin");if(!a.error&&a.data===true)document.getElementById("moderationLink").hidden=false;});const esc=v=>String(v??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#039;");
-async function load(){const r=await db.from("stars_forum_topics").select("id,author_name,title,body,created_at").eq("status","approved").order("created_at",{ascending:false}).limit(40);if(r.error){document.getElementById("topics").innerHTML='<div class="empty">Не вдалося завантажити форум.</div>';return;}if(!r.data.length){document.getElementById("topics").innerHTML='<div class="empty">Поки що тем немає. Створіть першу!</div>';return;}let out="";for(const t of r.data){const p=await db.from("stars_forum_posts").select("author_name,body,created_at").eq("topic_id",t.id).eq("status","approved").order("created_at");out+='<article class="topic"><h3>'+esc(t.title)+'</h3><div class="muted">'+esc(t.author_name)+' · '+new Date(t.created_at).toLocaleDateString("uk-UA")+'</div><p>'+esc(t.body)+'</p>'+(p.data||[]).map(x=>'<div class="reply"><b>'+esc(x.author_name)+'</b><p>'+esc(x.body)+'</p></div>').join("")+'<form class="replyForm" data-id="'+t.id+'"><input name="author_name" required minlength="2" maxlength="60" placeholder="Ваше ім’я"><textarea name="body" required minlength="2" maxlength="2000" placeholder="Напишіть відповідь"></textarea><button class="btn">Відправити відповідь</button><span class="status"></span></form></article>';}document.getElementById("topics").innerHTML=out;document.querySelectorAll(".replyForm").forEach(f=>f.addEventListener("submit",async e=>{e.preventDefault();const d=new FormData(f);const b=f.querySelector("button");b.disabled=true;const q=await db.from("stars_forum_posts").insert({topic_id:f.dataset.id,author_name:String(d.get("author_name")).trim(),body:String(d.get("body")).trim(),status:"pending"});f.querySelector(".status").textContent=q.error?"Помилка: "+q.error.message:"Відповідь надіслана на перевірку.";if(!q.error)f.reset();b.disabled=false;}));}
-document.getElementById("topicForm").addEventListener("submit",async e=>{e.preventDefault();const f=e.currentTarget,b=f.querySelector("button"),d=new FormData(f);b.disabled=true;const r=await db.from("stars_forum_topics").insert({author_name:String(d.get("author_name")).trim(),title:String(d.get("title")).trim(),body:String(d.get("body")).trim(),status:"pending"});document.getElementById("topicStatus").textContent=r.error?"Помилка: "+r.error.message:"Дякуємо! Тему надіслано на перевірку.";if(!r.error)f.reset();b.disabled=false;});load();
-</script></body></html>
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f8eee5">
+<title>Форум — Stars Beauty</title>
+<meta name="description" content="Форум салону Stars Beauty: запитання, поради та спілкування про красу й догляд.">
+<meta name="salon-slug" content="stars-beauty">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{--bg:#f7f4f0;--card:#fff;--ink:#302c27;--muted:#81796f;--gold:#aa9272;--line:#e9e2d8;--blue:#9a742c;--blue2:#72531a;--green:#23764b;--red:#b42318}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(145deg,#f7f4f0,#fffdf9 70%) fixed;color:var(--ink);font:15px Arial,sans-serif;line-height:1.55}a{color:inherit}.top{background:rgba(255,255,255,.94);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:10;backdrop-filter:blur(12px)}.top-inner{max-width:1100px;margin:auto;padding:14px 20px;display:flex;align-items:center;justify-content:space-between;gap:14px}.brand{font-size:21px;font-weight:800;text-decoration:none;color:var(--blue)}.top-links{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.top-links a{padding:9px 13px;border-radius:10px;text-decoration:none;font-weight:700;background:#f3eee6}.top-links a.active{background:var(--blue);color:white}.wrap{max-width:1050px;margin:26px auto;padding:0 18px}.intro{padding:28px;border-radius:20px;background:linear-gradient(125deg,var(--blue),var(--blue2));color:#fff;box-shadow:0 12px 32px #20374e22;margin-bottom:20px}.intro h1{margin:0 0 8px;font-size:clamp(27px,5vw,40px)}.intro p{margin:0;color:#e5edf4}.panel,.topic{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px;margin-bottom:16px;box-shadow:0 6px 20px #302c2708}.panel h2{margin:0 0 12px}.muted{color:var(--muted)}.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.field{min-width:0}.field.full{grid-column:1/-1}label{display:block;font-weight:700;font-size:13px;margin-bottom:6px}input,textarea,select{width:100%;border:1px solid #dcd3c7;border-radius:10px;padding:12px 13px;background:#fff;color:var(--ink);font:inherit}textarea{min-height:110px;resize:vertical}input:focus,textarea:focus,select:focus{outline:2px solid #29445f33;border-color:var(--blue)}button,.button{border:0;border-radius:10px;padding:11px 16px;background:var(--blue);color:#fff;font:700 14px Arial,sans-serif;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:7px}button:disabled{opacity:.6;cursor:wait}.soft{background:#f0e9de;color:var(--ink);border:1px solid var(--line)}.danger{background:#b42318}.actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}.tabs button{background:#f0e9de;color:var(--ink)}.tabs button.active{background:var(--blue);color:#fff}.message{display:none;padding:11px 13px;border-radius:10px;margin:12px 0;white-space:pre-wrap}.message.show{display:block}.message.ok{background:#e8f5ec;color:var(--green)}.message.err{background:#fff0ef;color:var(--red)}.filters{display:grid;grid-template-columns:minmax(220px,2fr) repeat(2,minmax(150px,1fr));gap:10px}.filter-options{display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin-top:13px}.check{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600}.check input{width:17px;height:17px;accent-color:var(--blue)}.toolbar{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;margin:20px 0 12px}.result-count{font-size:13px;color:var(--muted)}.topic{padding:0;overflow:hidden;scroll-margin-top:100px}.topic-main{padding:20px}.topic-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}.topic h3{font-size:21px;margin:7px 0 8px;overflow-wrap:anywhere}.tag{display:inline-block;font-size:12px;border-radius:999px;padding:5px 9px;background:#f3eee6;color:#66543d}.tag.blue{background:#e9f0f6;color:var(--blue)}.tag.green{background:#e8f5ec;color:var(--green)}.meta{font-size:12px;color:var(--muted);margin:7px 0 12px}.topic-body{white-space:pre-wrap;overflow-wrap:anywhere}.topic-footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:15px}.replies{display:none;background:#faf8f4;border-top:1px solid var(--line);padding:14px 20px}.replies.open{display:block}.reply{background:#fff;border:1px solid var(--line);border-radius:11px;padding:12px;margin:8px 0}.reply p{white-space:pre-wrap;margin:5px 0 0;overflow-wrap:anywhere}.reply-form{display:none;margin-top:12px}.reply-form.open{display:block}.reply-form textarea{min-height:75px}.empty{text-align:center;padding:28px;color:var(--muted);background:#fff;border:1px dashed var(--line);border-radius:14px}.account{font-size:13px;color:var(--muted)}.hidden{display:none!important}.pager{display:flex;justify-content:center;gap:10px;align-items:center;flex-wrap:wrap;margin:18px 0 30px}.pager span{font-size:13px;color:var(--muted)}.loading{opacity:.65;pointer-events:none}.small{font-size:12px}.form-note{font-size:12px;margin:8px 0 0}.footer-note{text-align:center;color:var(--muted);font-size:12px;padding:16px 0 30px}
+@media(max-width:720px){.filters{grid-template-columns:1fr 1fr}.filters .search-field{grid-column:1/-1}}@media(max-width:640px){.top-inner{align-items:flex-start;flex-direction:column}.wrap{margin:16px auto}.intro,.panel{padding:17px}.grid,.filters{grid-template-columns:1fr}.filters .search-field{grid-column:auto}.field.full{grid-column:auto}.topic-head{display:block}.topic-main{padding:16px}.replies{padding:12px 16px}.filter-options{gap:12px}}
+
+/* Dark forum theme */
+:root{--bg:#0b1220;--card:#131e2d;--ink:#e8eef5;--muted:#9aaabd;--gold:#c2a879;--line:#2a3a50;--blue:#315b80;--blue2:#1b3149;--green:#3b9b70;--red:#d05c58}
+body{background:radial-gradient(ellipse at 12% 0%,#1c3048 0%,transparent 38%),linear-gradient(145deg,#0b1220,#101b2a 70%) fixed;color:var(--ink)}
+.top{background:rgba(11,18,32,.95);border-bottom-color:#26364a}.brand{color:#e7edf5}
+.top-links a{background:#1b293b;color:#dbe5ef}.top-links a.active{background:#456f96;color:#fff}
+.intro{background:linear-gradient(125deg,#203b58,#12243a);box-shadow:0 14px 36px #0005;border:1px solid #38516b}.intro p{color:#d3deea}
+.panel,.topic{background:#131e2d;border-color:#2a3a50;box-shadow:0 8px 26px #0003;color:#e8eef5}
+.panel h2,.toolbar h2{color:#edf3f9}.muted,.meta,.account,.result-count,.pager span,.footer-note{color:#9aaabd}
+input,textarea,select{background:#0d1725;border-color:#34465d;color:#e8eef5;color-scheme:dark}
+input::placeholder,textarea::placeholder{color:#8394a8}
+input:focus,textarea:focus,select:focus{outline:2px solid #6488ad55;border-color:#6488ad}
+button,.button{background:#456f96;color:#fff}button:hover,.button:hover{filter:brightness(1.12)}
+button:disabled{filter:none;opacity:.45}.soft,.tabs button{background:#202f42;color:#e1e9f1;border-color:#35475e}
+.tabs button.active{background:#456f96;color:#fff}.danger{background:#a83f43;color:#fff}
+.tag{background:#27374b;color:#c8d6e4}.tag.blue{background:#203e5c;color:#c9e1f5}.tag.green{background:#183d35;color:#9ce0bf}
+.message.ok{background:#173b31;color:#a9e8c8}.message.err{background:#482729;color:#ffb9b6}
+.replies{background:#0f1927;border-top-color:#2a3a50}.reply{background:#182638;border-color:#30445c;color:#e7edf4}
+.empty{background:#111c2a;border-color:#34465d;color:#9aaabd}.reply-form textarea{background:#0d1725;color:#e8eef5}
+.footer-note{color:#8293a7}#forumFilters{background:#121d2b}.check{color:#d7e0e9}.check input{accent-color:#7196bb}
+
+
+/* Black + violet neon atmosphere */
+:root{
+  --bg:#050509;--card:#101016;--ink:#f4efff;--muted:#aaa0bd;
+  --gold:#b98cff;--line:#30213f;--blue:#8247c8;--blue2:#241236;
+  --green:#4bbf91;--red:#e05a78;
+}
+html{background:#050509}
+body{
+  background:
+    radial-gradient(ellipse at 50% 0%,rgba(133,65,210,.19),transparent 38%),
+    radial-gradient(ellipse at 90% 45%,rgba(101,49,170,.10),transparent 34%),
+    #050509 fixed;
+  color:var(--ink);
+}
+.top{background:rgba(5,5,9,.94);border-bottom:1px solid #38204f;box-shadow:0 6px 24px rgba(151,76,255,.12)}
+.brand{color:#f1e7ff;text-shadow:0 0 14px rgba(177,110,255,.35)}
+.top-links a{background:#17111f;color:#e7dcf8;border:1px solid #332044;box-shadow:0 5px 14px rgba(150,75,255,.10)}
+.top-links a.active{background:linear-gradient(135deg,#8b4bd0,#5d2b9e);border-color:#ad75ff;color:#fff;box-shadow:0 7px 22px rgba(161,91,255,.32)}
+.intro{
+  background:linear-gradient(125deg,#1c102b,#100d18 75%);
+  border:1px solid #603b82;
+  box-shadow:0 14px 34px rgba(153,78,255,.23),0 3px 0 rgba(181,125,255,.16);
+}
+.intro h1{text-shadow:0 0 20px rgba(185,135,255,.34)}
+.panel,.topic{
+  background:linear-gradient(160deg,#121019,#0d0c12);
+  border:1px solid #352447;
+  box-shadow:0 13px 28px rgba(140,66,230,.16),0 4px 0 rgba(164,100,255,.13),inset 0 1px 0 rgba(224,197,255,.035);
+}
+.panel:hover,.topic:hover{
+  border-color:#68428c;
+  box-shadow:0 17px 34px rgba(155,82,255,.22),0 5px 0 rgba(174,112,255,.18),inset 0 1px 0 rgba(224,197,255,.05);
+}
+.panel h2,.toolbar h2{color:#f5edff;text-shadow:0 0 12px rgba(172,105,255,.18)}
+.muted,.meta,.account,.result-count,.pager span,.footer-note{color:#aaa0bd}
+input,textarea,select{
+  background:#09080e;border:1px solid #49315e;color:#f4efff;
+  box-shadow:0 7px 16px rgba(143,70,226,.12),inset 0 1px 5px rgba(0,0,0,.65);
+  color-scheme:dark;
+}
+input::placeholder,textarea::placeholder{color:#81758f}
+input:focus,textarea:focus,select:focus{
+  outline:2px solid rgba(177,112,255,.28);border-color:#ad77f0;
+  box-shadow:0 0 0 3px rgba(159,86,240,.12),0 8px 22px rgba(151,76,255,.25);
+}
+button,.button{
+  background:linear-gradient(135deg,#9a5be0,#6532a5);color:#fff;border:1px solid #b17af3;
+  box-shadow:0 8px 18px rgba(145,73,230,.24),0 3px 0 rgba(182,129,255,.20);
+  transition:transform .18s ease,box-shadow .18s ease,filter .18s ease;
+}
+button:hover,.button:hover{
+  filter:brightness(1.12);transform:translateY(-1px);
+  box-shadow:0 11px 25px rgba(161,88,255,.34),0 4px 0 rgba(182,129,255,.24);
+}
+button:disabled{filter:none;opacity:.45;box-shadow:none}
+.soft,.tabs button{
+  background:linear-gradient(135deg,#1b1425,#15111d);color:#e8dcf7;border:1px solid #49315e;
+  box-shadow:0 7px 16px rgba(145,73,230,.13),0 2px 0 rgba(171,110,255,.12);
+}
+.tabs button.active{background:linear-gradient(135deg,#9a5be0,#6532a5);color:#fff;border-color:#b17af3}
+.danger{background:linear-gradient(135deg,#a83e64,#71213f);border-color:#d75a86;box-shadow:0 8px 18px rgba(220,57,119,.22),0 3px 0 rgba(235,105,156,.18)}
+.tag{background:#21172e;color:#d9c7f2;border:1px solid #49315e;box-shadow:0 4px 10px rgba(145,73,230,.10)}
+.tag.blue{background:#241538;color:#e1caff;border-color:#69449a}
+.tag.green{background:#142820;color:#a7f0d1;border-color:#28644e}
+.message.ok{background:#10291f;color:#a9ebcc;border:1px solid #28644e;box-shadow:0 7px 17px rgba(44,174,119,.13)}
+.message.err{background:#321421;color:#ffbdcf;border:1px solid #80344f;box-shadow:0 7px 17px rgba(220,57,119,.13)}
+.replies{background:#09080f;border-top:1px solid #49315e;box-shadow:inset 0 8px 18px rgba(130,65,200,.08)}
+.reply{background:#15111d;border:1px solid #3a294d;color:#f0e8fb;box-shadow:0 8px 18px rgba(145,73,230,.14),0 2px 0 rgba(171,110,255,.10)}
+.empty{background:#100d17;border:1px dashed #624282;color:#aaa0bd;box-shadow:0 8px 18px rgba(145,73,230,.12)}
+.reply-form textarea{background:#09080e;color:#f4efff}
+#forumFilters{background:linear-gradient(160deg,#121019,#0d0c12)}
+.check{color:#e2d8ef}.check input{accent-color:#ad77f0}
+.pager button{min-width:100px}
+::selection{background:#8d51cf;color:#fff}
+
+
+/* Refined charcoal background + extra-bright violet neon */
+:root{
+  --bg:#0c0b10;--card:#17141d;--ink:#f8f3ff;--muted:#b9aec8;
+  --line:#59317a;--blue:#9a4de0;--blue2:#32164d;
+}
+body{
+  background:
+    radial-gradient(ellipse at 50% 0%,rgba(133,77,191,.12),transparent 40%),
+    #0d0c11 fixed !important;
+  color:#f8f3ff;
+}
+.top{
+  background:rgba(12,11,16,.97);
+  border-bottom:1px solid #6c35a0;
+  box-shadow:0 5px 24px rgba(176,65,255,.38),0 1px 0 rgba(217,145,255,.30);
+}
+.intro{
+  background:linear-gradient(125deg,#21152d,#15121b 78%);
+  border:1px solid #9a4bea;
+  box-shadow:0 0 18px rgba(174,75,255,.65),0 16px 42px rgba(155,53,255,.45),0 5px 0 rgba(183,105,255,.42);
+}
+.panel,.topic{
+  background:linear-gradient(160deg,#191620,#141219);
+  border:1px solid #7540a1;
+  box-shadow:0 0 15px rgba(174,75,255,.48),0 12px 30px rgba(145,48,235,.38),0 5px 0 rgba(181,91,255,.38),inset 0 1px 0 rgba(255,226,255,.09);
+}
+.panel:hover,.topic:hover{
+  border-color:#c178ff;
+  box-shadow:0 0 25px rgba(189,95,255,.78),0 17px 36px rgba(151,54,255,.52),0 6px 0 rgba(193,119,255,.50),inset 0 1px 0 rgba(255,226,255,.12);
+}
+input,textarea,select{
+  background:#100e15;
+  border:1px solid #7540a1;
+  color:#faf5ff;
+  box-shadow:0 0 10px rgba(166,69,255,.40),0 6px 18px rgba(151,54,255,.24),inset 0 1px 5px rgba(0,0,0,.60);
+}
+input:focus,textarea:focus,select:focus{
+  outline:2px solid rgba(198,127,255,.48);
+  border-color:#d18aff;
+  box-shadow:0 0 0 3px rgba(166,69,255,.18),0 0 24px rgba(185,87,255,.72),0 8px 22px rgba(151,54,255,.32);
+}
+button,.button{
+  background:linear-gradient(135deg,#b25aff,#7934c5);
+  border:1px solid #d39aff;
+  box-shadow:0 0 14px rgba(178,83,255,.68),0 7px 18px rgba(141,50,231,.44),0 3px 0 rgba(216,157,255,.40);
+}
+button:hover,.button:hover{
+  box-shadow:0 0 22px rgba(195,111,255,.92),0 10px 25px rgba(150,59,245,.58),0 4px 0 rgba(225,179,255,.52);
+}
+.soft,.tabs button{
+  background:linear-gradient(135deg,#211a2b,#19141f);
+  color:#f0e5ff;
+  border:1px solid #8b52b7;
+  box-shadow:0 0 12px rgba(165,72,255,.42),0 5px 15px rgba(145,54,227,.28),0 2px 0 rgba(207,145,255,.32);
+}
+.tabs button.active{background:linear-gradient(135deg,#b25aff,#7934c5);border-color:#d39aff}
+.tag{background:#281b36;color:#ead8ff;border:1px solid #804bb1;box-shadow:0 0 9px rgba(175,77,255,.38)}
+.tag.blue{background:#301b47;color:#f0dcff;border-color:#a45be0}
+.replies{background:#100e15;border-top:1px solid #8c4cbd;box-shadow:inset 0 8px 20px rgba(162,65,255,.18)}
+.reply{background:#1b1722;border:1px solid #7540a1;box-shadow:0 0 13px rgba(174,75,255,.45),0 5px 15px rgba(145,48,235,.30),0 3px 0 rgba(181,91,255,.32)}
+.empty{background:#15121a;border:1px dashed #a15bd5;box-shadow:0 0 17px rgba(174,75,255,.38)}
+.message.ok{box-shadow:0 0 14px rgba(67,210,151,.23)}
+.message.err{box-shadow:0 0 14px rgba(233,79,139,.28)}
+
+
+
+
+
+
+/* Background only: hidden underwater light source at page center */
+body{
+  background-color:#070d18 !important;
+  background-image:
+    radial-gradient(ellipse 34% 31% at 50% 49%,
+      rgba(231,185,255,.64) 0%,
+      rgba(196,120,255,.52) 17%,
+      rgba(143,67,226,.31) 43%,
+      rgba(69,85,151,.13) 69%,
+      transparent 100%),
+    conic-gradient(from -17deg at 50% 49%,
+      transparent 0deg 5deg,
+      rgba(211,158,255,.36) 5.5deg 9deg,
+      transparent 9.7deg 19deg,
+      rgba(154,104,228,.22) 19.5deg 23deg,
+      transparent 23.7deg 34deg,
+      rgba(227,177,255,.42) 34.5deg 40deg,
+      transparent 40.8deg 53deg,
+      rgba(173,115,246,.25) 53.6deg 56deg,
+      transparent 56.8deg 69deg,
+      rgba(218,164,255,.38) 69.5deg 74deg,
+      transparent 74.8deg 86deg,
+      rgba(144,100,217,.23) 86.5deg 90deg,
+      transparent 90.8deg 103deg,
+      rgba(234,190,255,.42) 103.5deg 109deg,
+      transparent 109.8deg 122deg,
+      rgba(170,112,239,.24) 122.5deg 125deg,
+      transparent 125.8deg 139deg,
+      rgba(215,161,255,.38) 139.5deg 145deg,
+      transparent 145.8deg 157deg,
+      rgba(147,99,221,.22) 157.5deg 160deg,
+      transparent 160.8deg 174deg,
+      rgba(231,183,255,.43) 174.5deg 180deg,
+      transparent 180.8deg 193deg,
+      rgba(164,106,234,.26) 193.5deg 197deg,
+      transparent 197.8deg 210deg,
+      rgba(216,159,255,.39) 210.5deg 215deg,
+      transparent 215.8deg 227deg,
+      rgba(143,95,217,.23) 227.5deg 230deg,
+      transparent 230.8deg 244deg,
+      rgba(236,190,255,.43) 244.5deg 250deg,
+      transparent 250.8deg 264deg,
+      rgba(167,109,242,.27) 264.5deg 268deg,
+      transparent 268.8deg 281deg,
+      rgba(217,165,255,.38) 281.5deg 287deg,
+      transparent 287.8deg 301deg,
+      rgba(151,101,221,.22) 301.5deg 305deg,
+      transparent 305.8deg 318deg,
+      rgba(232,181,255,.42) 318.5deg 324deg,
+      transparent 324.8deg 337deg,
+      rgba(174,116,245,.27) 337.5deg 341deg,
+      transparent 341.8deg 360deg),
+    conic-gradient(from 11deg at 51% 51%,
+      transparent 0deg 13deg,
+      rgba(228,184,255,.24) 13.5deg 16deg,
+      transparent 16.8deg 38deg,
+      rgba(174,129,245,.22) 38.5deg 42deg,
+      transparent 42.8deg 62deg,
+      rgba(220,171,255,.30) 62.5deg 65deg,
+      transparent 65.8deg 91deg,
+      rgba(151,120,221,.18) 91.5deg 95deg,
+      transparent 95.8deg 117deg,
+      rgba(228,178,255,.29) 117.5deg 121deg,
+      transparent 121.8deg 148deg,
+      rgba(177,125,242,.20) 148.5deg 152deg,
+      transparent 152.8deg 177deg,
+      rgba(229,181,255,.30) 177.5deg 181deg,
+      transparent 181.8deg 208deg,
+      rgba(154,118,224,.20) 208.5deg 212deg,
+      transparent 212.8deg 239deg,
+      rgba(225,173,255,.29) 239.5deg 243deg,
+      transparent 243.8deg 270deg,
+      rgba(177,126,239,.22) 270.5deg 274deg,
+      transparent 274.8deg 302deg,
+      rgba(230,181,255,.31) 302.5deg 306deg,
+      transparent 306.8deg 333deg,
+      rgba(161,119,228,.21) 333.5deg 337deg,
+      transparent 337.8deg 360deg),
+    radial-gradient(ellipse 78% 72% at 50% 49%,
+      rgba(102,54,168,.17), transparent 75%),
+    radial-gradient(ellipse 68% 66% at 13% 80%,
+      rgba(41,111,153,.13), transparent 78%),
+    radial-gradient(ellipse 70% 67% at 88% 17%,
+      rgba(118,61,173,.14), transparent 80%),
+    linear-gradient(180deg,#0c1725 0%,#08121f 48%,#070c16 100%) !important;
+  background-position:center,center,center,center,center,center,center !important;
+  background-size:100% 100%,180% 180%,155% 155%,100% 100%,100% 100%,100% 100%,100% 100% !important;
+  background-repeat:no-repeat !important;
+  background-attachment:fixed !important;
+}
+@media (prefers-reduced-motion: reduce){
+  body{background-attachment:scroll !important}
+}
+
+
+/* AMULET SEASONAL DESIGN — coordinated with the main website and admin */
+:root{
+  --season-primary:#c5a880;
+  --season-primary-dark:#b3946a;
+  --season-glow:rgba(197,168,128,.18);
+  --season-soft:rgba(197,168,128,.10);
+  --season-line:rgba(197,168,128,.25);
+  --forum-page-bg:#f4f0e9;
+  --forum-card:#fffefd;
+  --forum-ink:#302c27;
+  --forum-muted:#81796f;
+}
+html{background:#fffaf4!important}
+body{
+  background:radial-gradient(ellipse at 8% 10%,rgba(230,125,58,.28) 0%,rgba(230,125,58,.13) 24%,transparent 48%),radial-gradient(ellipse at 90% 24%,rgba(246,177,112,.34) 0%,rgba(246,177,112,.16) 28%,transparent 52%),radial-gradient(ellipse at 76% 88%,rgba(218,151,91,.24) 0%,rgba(218,151,91,.10) 26%,transparent 50%),radial-gradient(ellipse at 35% 58%,rgba(239,220,194,.46) 0%,transparent 48%),linear-gradient(125deg,#fffdf9 0%,#f4e5d4 48%,#fff9f1 100%) fixed !important;
+  color:var(--forum-ink) !important;
+  transition:background .6s ease,color .4s ease;
+}
+.top{
+  background:rgba(255,253,250,.94)!important;
+  border-bottom:2px solid var(--season-line)!important;
+  box-shadow:0 6px 20px rgba(67,54,39,.06)!important;
+}
+.brand{color:#302c27!important;text-shadow:none!important}
+.top-links a{
+  background:var(--season-soft)!important;
+  color:#51483d!important;
+  border:1px solid var(--season-line)!important;
+  box-shadow:none!important;
+}
+.top-links a.active{
+  background:linear-gradient(135deg,var(--season-primary),var(--season-primary-dark))!important;
+  color:#fff!important;border-color:var(--season-primary-dark)!important;
+  box-shadow:0 6px 18px var(--season-glow)!important;
+}
+.intro{
+  background:linear-gradient(125deg,#fffdf8,#f1e9dc)!important;
+  color:#302c27!important;
+  border:1.5px solid var(--season-line)!important;
+  box-shadow:0 12px 30px rgba(67,54,39,.08)!important;
+}
+.intro p{color:#6e675f!important}
+.intro h1{color:#302c27!important;text-shadow:none!important}
+.panel,.topic{
+  background:var(--forum-card)!important;
+  color:var(--forum-ink)!important;
+  border:1px solid var(--season-line)!important;
+  box-shadow:0 10px 28px rgba(67,54,39,.07)!important;
+  transition:background .6s ease,border-color .6s ease,box-shadow .3s ease;
+}
+.panel:hover,.topic:hover{
+  border-color:var(--season-primary)!important;
+  box-shadow:0 13px 32px var(--season-glow)!important;
+}
+.panel h2,.toolbar h2,.topic h3{color:#302c27!important;text-shadow:none!important}
+.muted,.meta,.account,.result-count,.pager span,.footer-note{color:var(--forum-muted)!important}
+input,textarea,select{
+  background:#fff!important;color:#302c27!important;
+  border:1px solid var(--season-line)!important;
+  box-shadow:inset 0 1px 2px rgba(67,54,39,.025)!important;
+  color-scheme:light!important;
+}
+input::placeholder,textarea::placeholder{color:#a0988d!important}
+input:focus,textarea:focus,select:focus{
+  outline:none!important;border-color:var(--season-primary)!important;
+  box-shadow:0 0 0 3px var(--season-soft)!important;
+}
+button,.button{
+  background:linear-gradient(135deg,var(--season-primary),var(--season-primary-dark))!important;
+  border:1px solid var(--season-primary-dark)!important;color:#fff!important;
+  box-shadow:0 6px 18px var(--season-glow)!important;transform:none;
+}
+button:hover,.button:hover{
+  filter:brightness(1.04)!important;transform:translateY(-1px);
+  box-shadow:0 8px 22px var(--season-glow)!important;
+}
+.soft,.tabs button{
+  background:var(--season-soft)!important;color:#51483d!important;
+  border:1px solid var(--season-line)!important;box-shadow:none!important;
+}
+.tabs button.active{
+  background:linear-gradient(135deg,var(--season-primary),var(--season-primary-dark))!important;
+  color:#fff!important;border-color:var(--season-primary-dark)!important;
+}
+.danger{background:linear-gradient(135deg,#b96d67,#9d514c)!important;border-color:#9d514c!important}
+.green{background:linear-gradient(135deg,#78a58a,#56866b)!important;border-color:#56866b!important}
+.tag{
+  background:var(--season-soft)!important;color:#665747!important;
+  border:1px solid var(--season-line)!important;box-shadow:none!important;
+}
+.tag.blue{background:#edf2f5!important;color:#58758b!important;border-color:#cfdae2!important}
+.tag.green{background:#edf5ed!important;color:#587c5d!important;border-color:#d5e3d3!important}
+.replies{background:#f9f6f1!important;border-top:1px solid var(--season-line)!important;box-shadow:none!important}
+.reply{background:#fff!important;border:1px solid var(--season-line)!important;color:var(--forum-ink)!important;box-shadow:0 4px 14px rgba(67,54,39,.045)!important}
+.empty{background:#fffdf9!important;border:1px dashed var(--season-line)!important;color:var(--forum-muted)!important;box-shadow:none!important}
+.message.ok{background:#e8f3e9!important;color:#426f50!important;border:1px solid #d1e3d2!important;box-shadow:none!important}
+.message.err{background:#f8eaea!important;color:#9c4f4b!important;border:1px solid #e8cece!important;box-shadow:none!important}
+.check{color:#51483d!important}.check input{accent-color:var(--season-primary-dark)!important}
+.seasonal-mark{
+  position:fixed;right:18px;top:92px;z-index:1400;pointer-events:none;
+  width:48px;height:48px;border-radius:50%;display:grid;place-items:center;
+  font-size:23px;background:linear-gradient(145deg,#fffdf8,#f0e6d8);
+  border:1.5px solid var(--season-line);color:var(--season-primary-dark);
+  box-shadow:0 6px 20px rgba(60,48,35,.12);opacity:.94;
+  animation:seasonFloat 4s ease-in-out infinite;
+}
+@keyframes seasonFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+body[data-season="winter"]{
+  --season-primary:#c1d2df;--season-primary-dark:#829fb6;
+  --season-glow:rgba(130,159,182,.24);--season-soft:rgba(193,210,223,.26);--season-line:rgba(130,159,182,.42);
+  --forum-page-bg:#eef3f6;
+}
+body[data-season="spring"]{
+  --season-primary:#e0c1ce;--season-primary-dark:#b9859d;
+  --season-glow:rgba(185,133,157,.22);--season-soft:rgba(224,193,206,.28);--season-line:rgba(185,133,157,.40);
+  --forum-page-bg:#f8f0f4;
+}
+body[data-season="late-spring"]{
+  --season-primary:#c3d5b4;--season-primary-dark:#819f6b;
+  --season-glow:rgba(129,159,107,.22);--season-soft:rgba(195,213,180,.30);--season-line:rgba(129,159,107,.40);
+  --forum-page-bg:#f1f6ed;
+}
+body[data-season="summer"]{
+  --season-primary:#b2d9d5;--season-primary-dark:#639f9a;
+  --season-glow:rgba(99,159,154,.22);--season-soft:rgba(178,217,213,.30);--season-line:rgba(99,159,154,.40);
+  --forum-page-bg:#edf7f5;
+}
+body[data-season="autumn"]{
+  --season-primary:#e5c5a5;--season-primary-dark:#b78358;
+  --season-glow:rgba(183,131,88,.22);--season-soft:rgba(229,197,165,.30);--season-line:rgba(183,131,88,.40);
+  --forum-page-bg:#faf2e9;
+}
+body[data-season="newyear"]{
+  --season-primary:#e0b6b8;--season-primary-dark:#ad6e75;
+  --season-glow:rgba(173,110,117,.22);--season-soft:rgba(224,182,184,.28);--season-line:rgba(173,110,117,.40);
+  --forum-page-bg:#f9eff0;
+}
+@media(max-width:600px){.seasonal-mark{right:10px;top:82px;width:36px;height:36px;font-size:17px}}
+
+</style>
+
+<style id="amulet-real-logo">
+.top-inner{align-items:center!important}
+.top-inner .brand{display:flex!important;align-self:center!important;align-items:center!important;width:140px!important;height:46px!important;min-width:0!important;flex:0 0 140px!important;margin:0!important;padding:0!important;font-size:0!important;line-height:0!important;text-decoration:none!important}
+.top-inner .brand img{display:block!important;width:100%!important;height:100%!important;max-height:46px!important;object-fit:contain!important;object-position:left center!important}
+@media(max-width:600px){.top-inner .brand{width:112px!important;height:37px!important;flex-basis:112px!important}.top-inner .brand img{max-height:37px!important}}
+</style>
+</head>
+<body>
+<header class="top"><div class="top-inner"><a class="brand" href="./index.html" aria-label="Повернутися на сайт АМУЛЕТ"><img src="./assets/amulet-logo.svg?v=2" alt="Логотип салону краси АМУЛЕТ" width="770" height="250"></a><nav class="top-links"><a href="./index.html">На сайт</a><a class="active" href="./forum.html">Форум</a><a href="./admin/">Адмінка</a></nav></div></header>
+<main class="wrap">
+<section class="intro"><h1>Форум салону Stars Beauty</h1><p>Запитуйте, діліться порадами та спілкуйтеся про красу й догляд. Читати обговорення можна без реєстрації.</p></section>
+<section class="panel" id="accountPanel">
+<h2>Участь у форумі</h2>
+<div id="accountSignedOut">
+<div class="tabs"><button type="button" id="loginTab" class="active" onclick="setAuthMode('login')">Увійти</button><button type="button" id="signupTab" onclick="setAuthMode('signup')">Створити акаунт</button></div>
+<div id="signupNameField" class="field hidden"><label for="authName">Як вас називати</label><input id="authName" maxlength="50" autocomplete="name" placeholder="Ваше ім’я"></div>
+<div class="grid">
+<div class="field"><label for="authEmail">Email</label><input id="authEmail" type="email" maxlength="254" autocomplete="email" placeholder="name@example.com"></div>
+<div class="field"><label for="authPassword">Пароль</label><input id="authPassword" type="password" minlength="8" autocomplete="current-password" placeholder="Щонайменше 8 символів"></div>
+</div>
+<div class="actions" style="margin-top:13px"><button id="authSubmit" onclick="submitAuth()">Увійти</button></div>
+<p class="muted" style="font-size:12px;margin-bottom:0">Для публікації повідомлень потрібен акаунт. Не публікуйте телефони, адреси чи інші особисті дані.</p>
+</div>
+<div id="accountSignedIn" class="hidden"><div class="actions"><strong id="signedInName"></strong><span class="account" id="signedInEmail"></span><button class="soft" onclick="logout()">Вийти</button><button class="soft" onclick="loadNotifications()">Сповіщення <span id="notificationUnread">0</span></button></div><p class="muted" style="margin-bottom:0">Ви можете створювати теми та відповідати в обговореннях.</p><div id="notificationPanel" class="replies" style="display:block;margin-top:12px"><div class="empty">Нових сповіщень немає.</div></div></div>
+<div id="accountMessage" class="message"></div>
+</section>
+<section class="panel hidden" id="newTopicPanel">
+<h2>Створити тему</h2>
+<div class="grid">
+<div class="field"><label for="topicCategory">Розділ</label><select id="topicCategory"><option>Загальне</option><option>Догляд і краса</option><option>Питання майстрам</option><option>Манікюр і педикюр</option><option>Волосся</option></select></div>
+<div class="field"><label for="topicTitle">Назва теми</label><input id="topicTitle" maxlength="120" placeholder="Про що хочете поговорити?"></div>
+<div class="field full"><label for="topicBody">Повідомлення</label><textarea id="topicBody" maxlength="3000" placeholder="Опишіть своє запитання або тему..."></textarea></div>
+<div class="field full actions"><button id="topicSubmit" onclick="createTopic()">Опублікувати тему</button></div>
+</div>
+</section>
+<section class="panel" id="forumFilters">
+<h2>Знайти обговорення</h2>
+<div class="filters">
+<div class="field search-field"><label for="searchInput">Пошук</label><input id="searchInput" type="search" maxlength="80" placeholder="Назва, текст теми, відповіді або автор…"></div>
+<div class="field"><label for="categoryFilter">Категорія</label><select id="categoryFilter"><option value="">Усі категорії</option><option>Загальне</option><option>Догляд і краса</option><option>Питання майстрам</option><option>Манікюр і педикюр</option><option>Волосся</option></select></div>
+<div class="field"><label for="sortFilter">Сортування</label><select id="sortFilter"><option value="active">Остання активність</option><option value="newest">Спочатку нові</option><option value="oldest">Спочатку старі</option><option value="popular">Найбільше відповідей</option></select></div>
+</div>
+<div class="filter-options">
+<label class="check"><input type="checkbox" id="unansweredFilter"> Без відповідей</label>
+<label class="check" id="mineFilterWrap"><input type="checkbox" id="mineFilter"> Лише мої теми</label>
+<button class="soft" type="button" onclick="resetFilters()">Скинути фільтри</button>
+</div>
+</section>
+<section>
+<div class="toolbar"><h2 style="margin:0">Обговорення</h2><div class="actions"><span class="result-count" id="resultCount">Завантаження…</span><button class="soft" onclick="loadTopics()">Оновити</button></div></div>
+<div id="topics"><div class="empty">Завантаження обговорень…</div></div>
+<div class="pager" id="pager"></div>
+</section>
+<div class="footer-note">Пишіть доброзичливо та не розміщуйте особисті дані. Адміністрація може приховувати спам і порушення правил.</div>
+</main>
+<script>
+const SUPABASE_URL="https://hqbjlvryecmqemmajqyo.supabase.co";
+const SUPABASE_KEY="sb_publishable_o4SMwGNId-e5tqfTSrKWfQ_f2Ftn5j7";
+const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+const SALON_SLUG=(window.AMULET_CONFIG&&window.AMULET_CONFIG.SALON_SLUG)||document.querySelector('meta[name="salon-slug"]')?.content||"amulet";
+const PAGE_SIZE=15,TOPIC_CAP=1000;
+let session=null,authMode="login",currentName="",topicRows=[],postCounts={},replyCache={},page=1,searchTimer=null,loading=false;
+function esc(v){return String(v??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#039;")}
+function msg(id,text,ok){const e=document.getElementById(id);e.textContent=text||"";e.className="message"+(text?" show "+(ok?"ok":"err"):"")}
+function setAuthMode(mode){authMode=mode;document.getElementById("loginTab").classList.toggle("active",mode==="login");document.getElementById("signupTab").classList.toggle("active",mode==="signup");document.getElementById("signupNameField").classList.toggle("hidden",mode!=="signup");document.getElementById("authSubmit").textContent=mode==="signup"?"Зареєструватися":"Увійти";document.getElementById("authPassword").autocomplete=mode==="signup"?"new-password":"current-password";msg("accountMessage","",true)}
+async function syncAccount(){const r=await db.auth.getSession();session=r.data.session||null;document.getElementById("accountSignedOut").classList.toggle("hidden",!!session);document.getElementById("accountSignedIn").classList.toggle("hidden",!session);document.getElementById("newTopicPanel").classList.toggle("hidden",!session);document.getElementById("mineFilterWrap").classList.toggle("hidden",!session);if(session){currentName=String(session.user.user_metadata?.full_name||session.user.email?.split("@")[0]||"Учасник").slice(0,50);document.getElementById("signedInName").textContent=currentName;document.getElementById("signedInEmail").textContent=session.user.email||"";await loadNotifications()}else{document.getElementById("mineFilter").checked=false}await loadTopics()}
+async function submitAuth(){const email=document.getElementById("authEmail").value.trim(),password=document.getElementById("authPassword").value;const btn=document.getElementById("authSubmit");if(!email||password.length<8){msg("accountMessage","Вкажіть email і пароль не коротший за 8 символів.",false);return}btn.disabled=true;try{if(authMode==="signup"){const name=document.getElementById("authName").value.trim();if(name.length<2){msg("accountMessage","Вкажіть ім’я (не менше 2 символів).",false);return}const r=await db.auth.signUp({email,password,options:{data:{full_name:name}}});if(r.error)throw r.error;if(r.data.session){msg("accountMessage","Акаунт створено. Ви увійшли.",true);await syncAccount()}else{msg("accountMessage","Реєстрацію створено. Перевірте пошту та підтвердьте email, якщо Supabase попросить це зробити.",true)}}else{const r=await db.auth.signInWithPassword({email,password});if(r.error)throw r.error;msg("accountMessage","Вхід виконано.",true);await syncAccount()}}catch(e){msg("accountMessage","Не вдалося виконати дію: "+e.message,false)}finally{btn.disabled=false}}
+async function logout(){await db.auth.signOut();session=null;document.getElementById("mineFilter").checked=false;msg("accountMessage","Ви вийшли з акаунта.",true);await syncAccount()}
+async function createTopic(){
+  if(!session)return;
+  const title=document.getElementById("topicTitle").value.trim();
+  const body=document.getElementById("topicBody").value.trim();
+  const category=document.getElementById("topicCategory").value;
+  if(title.length<4||title.length>120||body.length<10||body.length>3000){
+    msg("accountMessage","Перевірте назву (4–120 символів) і текст (10–3000 символів).",false);
+    return;
+  }
+  const b=document.getElementById("topicSubmit");b.disabled=true;
+  try{
+    const r=await db.rpc("create_forum_topic",{
+      p_salon_slug:SALON_SLUG,
+      p_title:title,
+      p_body:body,
+      p_category:category,
+      p_author_name:currentName
+    });
+    if(r.error)throw r.error;
+    document.getElementById("topicTitle").value="";
+    document.getElementById("topicBody").value="";
+    msg("accountMessage","Тему опубліковано.",true);
+    page=1;await loadTopics();
+  }catch(e){msg("accountMessage","Не вдалося опублікувати тему: "+e.message,false);}
+  finally{b.disabled=false;}
+}
+
+async function replyTo(id){if(!session){document.getElementById("accountPanel").scrollIntoView({behavior:"smooth"});msg("accountMessage","Увійдіть або створіть акаунт, щоб відповісти.",false);return}const form=document.getElementById("replyForm-"+id);if(!form)return;form.classList.toggle("open");if(form.classList.contains("open"))form.querySelector("textarea").focus()}
+async function replyToPost(topicId,postId){if(!session){document.getElementById("accountPanel").scrollIntoView({behavior:"smooth"});msg("accountMessage","Увійдіть або створіть акаунт, щоб відповісти.",false);return}const form=document.getElementById("postReplyForm-"+postId);if(form){form.classList.toggle("open");if(form.classList.contains("open"))form.querySelector("textarea").focus()}}
+async function sendReply(topicId,parentId=""){
+  if(!session)return;
+  const form=document.getElementById(parentId?"postReplyForm-"+parentId:"replyForm-"+topicId);
+  if(!form)return;
+  const area=form.querySelector("textarea"),body=area.value.trim();
+  if(body.length<2||body.length>2000){area.focus();return;}
+  const btn=form.querySelector("button");btn.disabled=true;
+  try{
+    const r=await db.rpc("create_forum_post",{
+      p_salon_slug:SALON_SLUG,
+      p_topic_id:topicId,
+      p_parent_id:parentId||null,
+      p_body:body,
+      p_author_name:currentName
+    });
+    if(r.error)throw r.error;
+    area.value="";form.classList.remove("open");
+    delete replyCache[topicId];await loadTopics();await toggleReplies(topicId,true);
+  }catch(e){msg("accountMessage","Не вдалося додати відповідь: "+e.message,false);}
+  finally{btn.disabled=false;}
+}
+function safeSearchValue(value){return value.replace(/[,%()_*"']/g," ").replace(/\s+/g," ").trim().slice(0,80)}
+function sortRows(rows,mode){const copy=rows.slice();if(mode==="oldest")copy.sort((a,b)=>new Date(a.created_at)-new Date(b.created_at));else if(mode==="popular")copy.sort((a,b)=>(postCounts[b.id]||0)-(postCounts[a.id]||0)||new Date(b.updated_at)-new Date(a.updated_at));else if(mode==="newest")copy.sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));else copy.sort((a,b)=>new Date(b.updated_at)-new Date(a.updated_at));return copy}
+async function loadTopics(){
+  if(loading)return;
+  loading=true;
+  const box=document.getElementById("topics");
+  box.classList.add("loading");
+  box.innerHTML='<div class="empty">Шукаємо обговорення…</div>';
+  document.getElementById("pager").innerHTML="";
+  try{
+    const category=document.getElementById("categoryFilter").value;
+    const search=safeSearchValue(document.getElementById("searchInput").value);
+    const r=await db.rpc("get_public_forum_topics",{
+      p_salon_slug:SALON_SLUG,
+      p_search:search||null
+    });
+    if(r.error)throw r.error;
+    topicRows=r.data||[];
+    if(category)topicRows=topicRows.filter(t=>t.category===category);
+    if(document.getElementById("mineFilter").checked&&session){
+      topicRows=topicRows.filter(t=>t.author_id===session.user.id);
+    }
+    postCounts={};
+    topicRows.forEach(t=>{postCounts[t.id]=Number(t.post_count||0);});
+    if(document.getElementById("unansweredFilter").checked){
+      topicRows=topicRows.filter(t=>(postCounts[t.id]||0)===0);
+    }
+    topicRows=sortRows(topicRows,document.getElementById("sortFilter").value);
+    const total=topicRows.length;
+    const totalPages=Math.max(1,Math.ceil(total/PAGE_SIZE));
+    if(page>totalPages)page=totalPages;
+    document.getElementById("resultCount").textContent=total+" тем"+(total===TOPIC_CAP?" (показано максимум 1000)":"");
+    if(!total){
+      box.innerHTML='<div class="empty">За цими умовами нічого не знайдено. Спробуйте змінити пошук або скинути фільтри.</div>';
+      renderPager(0);return;
+    }
+    const visible=topicRows.slice((page-1)*PAGE_SIZE,page*PAGE_SIZE);
+    reactionStats={};
+    await loadReactionStats("forum_topic",visible.map(t=>t.id));
+    box.innerHTML=visible.map(renderTopic).join("");
+    renderPager(totalPages);
+  }catch(e){
+    box.innerHTML='<div class="empty">Не вдалося завантажити форум: '+esc(e.message)+'</div>';
+    document.getElementById("resultCount").textContent="Помилка завантаження";
+  }finally{
+    loading=false;box.classList.remove("loading");
+  }
+}
+function statsFor(type,id){return reactionStats[type+":"+id]||{count:0,liked:false}}
+let reactionStats={};
+async function loadReactionStats(type,ids){
+  if(!ids.length)return;
+  const r=await db.rpc("get_public_content_reactions",{
+    p_salon_slug:SALON_SLUG,
+    p_target_type:type,
+    p_target_ids:ids
+  });
+  if(r.error)return;
+  for(const id of ids)reactionStats[type+":"+id]={count:0,liked:false};
+  (r.data||[]).forEach(x=>{
+    reactionStats[type+":"+x.target_id]={
+      count:Number(x.reaction_count)||0,
+      liked:Boolean(x.liked_by_caller)
+    };
+  });
+}
+function actionButtons(type,id,owner,extra=""){const st=statsFor(type,id);return '<div class="actions" style="margin-top:8px"><button class="soft" onclick="toggleReaction(\''+type+'\',\''+id+'\')">👍 '+st.count+(st.liked?' · Ваше':'')+'</button><button class="soft" onclick="reportContent(\''+type+'\',\''+id+'\')">Поскаржитися</button>'+extra+'</div>'}
+function renderTopic(t){const count=postCounts[t.id]||0;const own=session&&t.author_id===session.user.id;const ownerActions=own?'<button class="soft" onclick="editTopic(\''+t.id+'\')">Редагувати</button><button class="soft" onclick="deleteOwnTopic(\''+t.id+'\')">Видалити</button>':'';return '<article class="topic" id="topic-'+t.id+'"><div class="topic-main"><div class="topic-head"><div><span class="tag">'+esc(t.category)+'</span>'+(count===0?' <span class="tag green">Без відповідей</span>':'')+(t.is_locked?' <span class="tag">Закрита тема</span>':'')+'<h3>'+esc(t.title)+'</h3></div><span class="tag blue">'+count+' відповідей</span></div><div class="meta">Автор: '+esc(t.author_name)+' · Створено: '+new Date(t.created_at).toLocaleString("uk-UA")+(t.updated_at&&t.updated_at!==t.created_at?' · Редаговано':'')+'</div><div class="topic-body">'+esc(t.body)+'</div><div class="topic-footer"><button class="soft" onclick="toggleReplies(\''+t.id+'\')">Показати відповіді ('+count+')</button><button class="soft" onclick="copyTopicLink(\''+t.id+'\')">Копіювати посилання</button>'+(t.is_locked?'':'<button onclick="replyTo(\''+t.id+'\')">Відповісти</button>')+ownerActions+'</div>'+actionButtons("forum_topic",t.id,own)+'</div><div class="replies" id="replies-'+t.id+'"><div class="empty">Відкрийте відповіді…</div>'+(t.is_locked?'':'<div class="reply-form" id="replyForm-'+t.id+'"><textarea maxlength="2000" placeholder="Ваша відповідь…"></textarea><div class="actions" style="margin-top:8px"><button onclick="sendReply(\''+t.id+'\')">Надіслати відповідь</button><button class="soft" onclick="replyTo(\''+t.id+'\')">Скасувати</button></div></div>')+'</div></article>'}
+async function toggleReplies(id,forceOpen=false){
+  const panel=document.getElementById("replies-"+id);if(!panel)return;
+  const open=forceOpen||!panel.classList.contains("open");
+  panel.classList.toggle("open",open);if(!open)return;
+  if(replyCache[id]){renderReplies(id,replyCache[id]);return;}
+  panel.querySelector(".empty").textContent="Завантаження відповідей…";
+  const r=await db.rpc("get_public_forum_posts",{
+    p_salon_slug:SALON_SLUG,p_topic_id:id
+  });
+  if(r.error){panel.querySelector(".empty").textContent="Не вдалося завантажити відповіді: "+r.error.message;return;}
+  replyCache[id]=r.data||[];
+  await loadReactionStats("forum_post",replyCache[id].map(p=>p.id));
+  renderReplies(id,replyCache[id]);
+}
+function renderPostNode(topicId,p,byParent,depth=0){const own=session&&p.author_id===session.user.id;const ownerActions=own?'<button class="soft" onclick="editPost(\''+p.id+'\')">Редагувати</button><button class="soft" onclick="deleteOwnPost(\''+p.id+'\',\''+topicId+'\')">Видалити</button>':'';const children=byParent[p.id]||[];return '<div class="reply" style="margin-left:'+Math.min(depth,5)*14+'px"><div><strong>'+esc(p.author_name)+'</strong> <span class="meta">· '+new Date(p.created_at).toLocaleString("uk-UA")+(p.updated_at&&p.updated_at!==p.created_at?' · редаговано':'')+'</span></div><p>'+esc(p.body)+'</p>'+actionButtons("forum_post",p.id,own,'<button class="soft" onclick="replyToPost(\''+topicId+'\',\''+p.id+'\')">Відповісти</button>'+ownerActions)+'<div class="reply-form" id="postReplyForm-'+p.id+'"><textarea maxlength="2000" placeholder="Ваша відповідь…"></textarea><div class="actions" style="margin-top:8px"><button onclick="sendReply(\''+topicId+'\',\''+p.id+'\')">Надіслати</button><button class="soft" onclick="replyToPost(\''+topicId+'\',\''+p.id+'\')">Скасувати</button></div></div>'+(children.length?children.map(ch=>renderPostNode(topicId,ch,byParent,depth+1)).join(""):"")+'</div>'}
+function renderReplies(id,rows){const panel=document.getElementById("replies-"+id);if(!panel)return;const byParent={};rows.forEach(p=>{const key=p.parent_id||"root";(byParent[key]||(byParent[key]=[])).push(p)});const roots=byParent.root||[];const form=document.getElementById("replyForm-"+id);const formHTML=form?form.outerHTML:"";panel.innerHTML=(roots.length?roots.map(p=>renderPostNode(id,p,byParent)).join(""):'<div class="empty">Відповідей ще немає. Станьте першим, хто відповість.</div>')+formHTML}
+async function toggleReaction(type,id){
+  if(!session){
+    document.getElementById("accountPanel").scrollIntoView({behavior:"smooth"});
+    msg("accountMessage","Увійдіть, щоб поставити реакцію.",false);return;
+  }
+  const r=await db.rpc("toggle_public_content_reaction",{
+    p_salon_slug:SALON_SLUG,
+    p_target_type:type,
+    p_target_id:id
+  });
+  if(r.error){msg("accountMessage","Не вдалося змінити реакцію: "+r.error.message,false);return;}
+  Object.keys(replyCache).forEach(k=>delete replyCache[k]);
+  await loadTopics();
+}
+async function reportContent(type,id){if(!session){msg("accountMessage","Увійдіть, щоб надіслати скаргу.",false);document.getElementById("accountPanel").scrollIntoView({behavior:"smooth"});return}const reason=prompt("Причина скарги (спам, образи, недостовірна інформація, інше):","Спам");if(!reason)return;const r=await db.from("content_reports").insert({target_type:type,target_id:id,reporter_id:session.user.id,reason:reason.trim().slice(0,80)});if(r.error){msg("accountMessage","Не вдалося надіслати скаргу: "+r.error.message,false);return}msg("accountMessage","Скаргу передано адміністрації.",true)}
+async function editTopic(id){const t=topicRows.find(x=>x.id===id);if(!t||!session||t.author_id!==session.user.id)return;const title=prompt("Назва теми:",t.title);if(title===null)return;const body=prompt("Текст теми:",t.body);if(body===null)return;const category=prompt("Категорія (Загальне / Догляд і краса / Питання майстрам / Манікюр і педикюр / Волосся):",t.category);if(category===null)return;const r=await db.rpc("update_forum_topic_content",{p_topic_id:id,p_title:title,p_body:body,p_category:category});if(r.error){msg("accountMessage","Не вдалося відредагувати тему: "+r.error.message,false);return}msg("accountMessage","Тему оновлено. Після редагування вона зберігає статус публікації.",true);await loadTopics()}
+async function deleteOwnTopic(id){if(!confirm("Видалити свою тему разом із відповідями?"))return;const r=await db.from("forum_topics").delete().eq("id",id).eq("author_id",session.user.id);if(r.error){msg("accountMessage","Не вдалося видалити тему: "+r.error.message,false);return}msg("accountMessage","Тему видалено.",true);await loadTopics()}
+async function editPost(id){const p=Object.values(replyCache).flat().find(x=>x.id===id);if(!p||!session||p.author_id!==session.user.id)return;const body=prompt("Змінити текст відповіді:",p.body);if(body===null)return;const r=await db.rpc("update_forum_post_content",{p_post_id:id,p_body:body});if(r.error){msg("accountMessage","Не вдалося змінити відповідь: "+r.error.message,false);return}Object.keys(replyCache).forEach(k=>delete replyCache[k]);msg("accountMessage","Відповідь оновлено.",true);await loadTopics()}
+async function deleteOwnPost(id,topicId){if(!confirm("Видалити свою відповідь і всі вкладені відповіді?"))return;const r=await db.from("forum_posts").delete().eq("id",id).eq("author_id",session.user.id);if(r.error){msg("accountMessage","Не вдалося видалити відповідь: "+r.error.message,false);return}delete replyCache[topicId];msg("accountMessage","Відповідь видалено.",true);await loadTopics();await toggleReplies(topicId,true)}
+async function loadNotifications(){if(!session)return;const r=await db.from("user_notifications").select("id,message,target_type,target_id,created_at,read_at").eq("recipient_id",session.user.id).order("created_at",{ascending:false}).limit(30);if(r.error){msg("accountMessage","Не вдалося завантажити сповіщення: "+r.error.message,false);return}const unread=(r.data||[]).filter(n=>!n.read_at).length;const badge=document.getElementById("notificationUnread");if(badge)badge.textContent=unread;const panel=document.getElementById("notificationPanel");if(!panel)return;panel.innerHTML=(r.data||[]).length?(r.data||[]).map(n=>'<div class="reply"><div>'+esc(n.message)+'</div><div class="meta">'+new Date(n.created_at).toLocaleString("uk-UA")+'</div><div class="actions"><button class="soft" onclick="openNotification(\''+n.id+'\',\''+n.target_type+'\',\''+n.target_id+'\')">'+(n.read_at?'Відкрити':'Позначити прочитаним')+'</button></div></div>').join(""):'<div class="empty">Сповіщень поки немає.</div>'}
+async function openNotification(id,type,target){await db.from("user_notifications").update({read_at:new Date().toISOString()}).eq("id",id);if(type==="forum_topic"){location.hash="topic-"+target;const el=document.getElementById("topic-"+target);if(el){el.scrollIntoView({behavior:"smooth"});toggleReplies(target,true)}}else if(type==="forum_post"){const r=await db.from("forum_posts").select("topic_id").eq("id",target).maybeSingle();if(r.data){location.hash="topic-"+r.data.topic_id;await loadTopics();setTimeout(()=>toggleReplies(r.data.topic_id,true),250)}}await loadNotifications()}
+async function copyTopicLink(id){const url=new URL(location.href);url.hash="topic-"+id;try{await navigator.clipboard.writeText(url.toString());msg("accountMessage","Посилання на тему скопійовано.",true)}catch(e){msg("accountMessage","Не вдалося скопіювати посилання. Скопіюйте адресу з адресного рядка після відкриття теми.",false)}}
+function renderPager(totalPages){const p=document.getElementById("pager");if(!totalPages||totalPages<=1){p.innerHTML="";return}p.innerHTML='<button class="soft" '+(page===1?'disabled':'')+' onclick="changePage(-1)">← Назад</button><span>Сторінка '+page+' з '+totalPages+'</span><button class="soft" '+(page===totalPages?'disabled':'')+' onclick="changePage(1)">Далі →</button>'}
+function changePage(delta){page=Math.max(1,page+delta);loadTopics();document.getElementById("forumFilters").scrollIntoView({behavior:"smooth",block:"start"})}
+function resetFilters(){document.getElementById("searchInput").value="";document.getElementById("categoryFilter").value="";document.getElementById("sortFilter").value="active";document.getElementById("unansweredFilter").checked=false;document.getElementById("mineFilter").checked=false;page=1;loadTopics()}
+function filterChanged(){page=1;loadTopics()}
+document.getElementById("categoryFilter").addEventListener("change",filterChanged);
+document.getElementById("sortFilter").addEventListener("change",filterChanged);
+document.getElementById("unansweredFilter").addEventListener("change",filterChanged);
+document.getElementById("mineFilter").addEventListener("change",filterChanged);
+document.getElementById("searchInput").addEventListener("input",()=>{clearTimeout(searchTimer);searchTimer=setTimeout(filterChanged,300)});
+syncAccount().then(()=>{if(location.hash.startsWith("#topic-")){const id=location.hash.slice(7);setTimeout(()=>{const el=document.getElementById("topic-"+id);if(el){el.scrollIntoView({behavior:"smooth"});toggleReplies(id,true)}},300)}});
+</script>
+
+<script id="amulet-seasonal-logic">
+(function(){
+  const month=new Date().getMonth()+1;
+  let season='winter',icon='❄️',label='Зима';
+  if(month===3||month===4){season='spring';icon='🌸';label='Весна'}
+  else if(month===5){season='late-spring';icon='🌿';label='Кінець весни'}
+  else if(month>=6&&month<=8){season='summer';icon='☀️';label='Літо'}
+  else if(month>=9&&month<=11){season='autumn';icon='🍂';label='Осінь'}
+  else if(month===12){season='newyear';icon='🎄';label='Новорічний сезон'}
+  document.body.dataset.season=season;
+  const mark=document.createElement('div');
+  mark.className='seasonal-mark';
+  mark.textContent=icon;
+  mark.title=label;
+  mark.setAttribute('aria-label',label);
+  document.body.appendChild(mark);
+})();
+</script>
+
+</body>
+</html>
